@@ -1,0 +1,50 @@
+# Git files
+.git
+.gitignore
+
+# IDE and OS specific
+.vscode/
+.idea/
+*.code-workspace
+.DS_Store
+Thumbs.db
+
+# Python specific
+*.pyc
+*.pyo
+__pycache__/
+.venv/
+*.egg-info/
+dist/
+# Allow the db_api wheel dist directory
+!packages/db_api/dist/
+build/
+htmlcov/
+.pytest_cache/
+*.log
+
+# Node specific (for portal, if context is ever root for portal builds)
+portal/node_modules/
+portal/.next/
+portal/out/
+portal/build/
+portal/.env*
+!portal/.env.example
+
+# General secrets and local environment files
+.env
+.env.*
+*.env.local
+!*.env.example
+
+# Test directories/files (unless specifically needed in an image)
+tests/
+
+# Generated files that should be rebuilt in Docker if not committed
+# db/generated/* # We need schema/funcs to be copied, then generated files are made inside Docker
+# packages/db_api/db_api/dbapi.py # Generated inside Docker
+
+# Other
+*.bak
+*.swp
+*~

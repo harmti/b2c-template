@@ -1,0 +1,60 @@
+[tool.uv]
+default-groups = ["dev"]
+python-preference = "managed"
+
+[project]
+name = "arqe-rest-api"
+version = "0.1.0"
+description = "Backend REST API for the Arqe project."
+authors = [
+    { name = "Your Name", email = "your@email.com" }, # TODO: Update author info
+]
+dependencies = [
+    "fastapi>=0.110.0",
+    "uvicorn[standard]>=0.29.0", # Includes standard dependencies like httptools, websockets
+    "psycopg[pool,binary]>=3.1.18", # Async PostgreSQL driver with pooling and binary support
+    "python-dotenv>=1.0.1", # For loading .env files
+    "pydantic-settings>=2.2.1", # For settings management
+    "clerk-backend-api>=3.0.0", # Correct Clerk SDK - Updated to 3.x for consistency
+    "pydantic[email]>=2.11.3",
+    "db_api", # Declare dependency on db_api by its package name
+    "svix>=1.65.0",
+]
+requires-python = ">=3.12,<3.13"
+
+[tool.uv.sources]
+# Specify that 'db_api' should be sourced via a relative path
+db_api = { path = "../packages/db_api" }
+
+[dependency-groups]
+dev = [
+    "pytest",
+    "pytest-asyncio",
+    "httpx", # For testing FastAPI endpoints
+    "pytest-mock", # Added for mocker fixture
+    "docker", # Added for test container management
+    "testcontainers[postgres]>=4.0.0", # For managing Docker containers in tests, with postgres extras
+    "pre-commit>=3.6.0", # For pre-commit hooks
+]
+
+[tool.pytest.ini_options]
+# This needs to be set for pytest to find modules properly
+pythonpath = ["..", "."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+# Tell Hatch where the package code is
+[tool.hatch.build.targets.wheel]
+packages = ["app"]
+
+[tool.hatch.metadata]
+allow-direct-references=true
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+# Optional: Add build system configuration if needed (e.g., using hatch, flit)
+# [build-system]
+# requires = ["hatchling"]
+# build-backend = "hatchling.build"

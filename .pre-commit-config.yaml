@@ -1,0 +1,70 @@
+repos:
+-   repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v4.6.0
+    hooks:
+    -   id: trailing-whitespace
+    -   id: end-of-file-fixer
+    -   id: check-yaml
+    -   id: check-added-large-files
+-   repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.12.3 # Updated to match the version used by uv/Makefile
+    hooks:
+    -   id: ruff
+        args: [--fix, --exit-non-zero-on-fix]
+        files: ^(rest|packages|scripts|tests)/.*\.py$
+    -   id: ruff-format
+        files: ^(rest|packages|scripts|tests)/.*\.py$
+# Portal has its own lint-staged setup via Husky, invoked by npm scripts.
+# We can trigger these scripts via a local pre-commit hook if desired,
+# or rely on Husky if developers commit from within the portal/ directory
+# or have Husky installed globally.
+# For a unified approach, let's trigger portal's checks from the top-level pre-commit.
+-   repo: local
+    hooks:
+    -   id: portal-precommit-checks
+        name: Portal Pre-commit Checks
+        entry: bash -c 'cd portal && npm run precommit:checks && git add .'
+        language: system
+        files: ^portal/
+        stages: [pre-commit]
+        pass_filenames: false
+    -   id: db-architecture-lint
+        name: Database Architecture Linter
+        description: Check REST API for direct SQL usage (should use db_api functions only)
+        entry: python scripts/db_lint.py rest/app
+        language: system
+        files: ^rest/app/.*\.py$
+        stages: [pre-commit]
+        pass_filenames: false
+    -   id: service-architecture-lint
+        name: Service Architecture Linter
+        description: Check for cross-service import violations
+        entry: python scripts/service_architecture_lint.py
+        language: system
+        files: ^(rest|portal)/.*\.py$
+        stages: [pre-commit]
+        pass_filenames: false
+    -   id: terraform-fmt
+        name: Terraform Format
+        description: Format Terraform files
+        entry: terraform fmt -recursive infra/terraform/
+        language: system
+        files: ^infra/terraform/.*\.(tf|tfvars)$
+        stages: [pre-commit]
+        pass_filenames: false
+    -   id: terraform-validate
+        name: Terraform Validate
+        description: Validate Terraform configuration
+        entry: bash -c 'cd infra/terraform/environments/staging && terraform init -backend=false && terraform validate'
+        language: system
+        files: ^infra/terraform/.*\.(tf|tfvars)$
+        stages: [pre-commit]
+        pass_filenames: false
+    -   id: migration-check
+        name: Migration Consistency Check
+        description: Validate that migrations match current schema
+        entry: make migration-check
+        language: system
+        files: ^db/(schema|migrations)/.*\.sql$
+        stages: [pre-commit]
+        pass_filenames: false

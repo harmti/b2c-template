@@ -1,0 +1,27 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "db_api"
+version = "0.1.0"
+description = "Generated database API layer for the Arqe project"
+requires-python = ">=3.10"
+readme = "README.md" # Optional: Add a README later if needed
+license = {text = "Proprietary"} # Fixed: Use table format for non-SPDX license
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "asyncpg>=0.27.0",
+    "psycopg>=3.1.8",
+    "pydantic>=2.0.0",
+]
+
+[project.urls]
+"Homepage" = "https://github.com/your_org/arqe" # Optional: Update with your repo URL
+
+[tool.setuptools.packages.find]
+where = ["."] # Look for packages in the root of packages/db_api/
+include = ["db_api*"] # Include the db_api directory

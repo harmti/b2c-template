@@ -1,0 +1,214 @@
+name: CI
+
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install uv
+        run: pip install uv
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: ${{ runner.os }}-uv-${{ hashFiles('**/pyproject.toml', '**/uv.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-
+      - name: Lint Python with Ruff (All Components)
+        run: |
+          echo "Setting up Python environment in root..."
+          uv venv
+          uv sync --quiet
+          echo "Installing sql2pyapi for DB API generation..."
+          uv pip install git+https://github.com/harmti/sql2pyapi.git
+          echo "Running comprehensive linting for all Python components..."
+          make lint-rest lint-tests lint-db lint-architecture
+      - name: Set up Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+      - name: Lint JS
+        working-directory: ./portal
+        run: |
+          echo "Setting up Node environment and linting in portal/..."
+          npm ci
+          npm run lint
+      - name: Lint Dockerfile
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: ./rest/Dockerfile
+
+  db-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: arqe
+          POSTGRES_PASSWORD: arqe
+          POSTGRES_DB: arqe_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      POSTGRES_USER: arqe
+      POSTGRES_PASSWORD: arqe
+      POSTGRES_DB: arqe_test
+      POSTGRES_HOST: localhost
+      POSTGRES_PORT: 5432
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install uv and sql2pyapi
+        run: pip install uv git+https://github.com/harmti/sql2pyapi.git
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: ${{ runner.os }}-uv-dbtest-${{ hashFiles('**/pyproject.toml', '**/uv.lock', 'tests/unit/db/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-dbtest-
+      - name: Generate & test DB API
+        run: |
+          make generate-schema
+          make generate-funcs
+          make generate-dbapi
+          make test-unit-db
+      - name: Validate migration consistency
+        run: make migration-check
+
+  rest-test:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: arqe
+          POSTGRES_PASSWORD: arqe
+          POSTGRES_DB: arqe_test
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DATABASE_URL: postgresql://arqe:arqe@localhost:5432/arqe_test
+      CLERK_SECRET_KEY: ${{ secrets.CLERK_TEST_SECRET }}
+      TESTING: "true"
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install uv and sql2pyapi
+        run: pip install uv git+https://github.com/harmti/sql2pyapi.git
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: ${{ runner.os }}-uv-resttest-${{ hashFiles('**/pyproject.toml', '**/uv.lock', 'rest/pyproject.toml', 'packages/db_api/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-resttest-
+      - name: Generate DB related files # Required as dbapi.py is not in git and rest tests need it
+        run: |
+          make generate-schema
+          make generate-funcs
+          make generate-dbapi
+      - name: Install REST service dependencies
+        run: cd rest && uv venv --seed && uv sync --quiet
+      - name: Run REST API tests
+        run: |
+          cd rest && uv run pytest -v ../tests/integration/rest
+
+  portal-test:
+    runs-on: ubuntu-latest
+    env:
+      NEXT_PUBLIC_API_URL: http://localhost:8000
+      NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY: test_pubkey
+    steps:
+      - uses: actions/checkout@v3
+        with:
+          fetch-depth: 1
+      - name: Set up Node.js
+        uses: actions/setup-node@v3
+        with:
+          node-version: 18
+          cache: 'npm'
+          cache-dependency-path: './portal/package-lock.json'
+      - name: Install dependencies and run tests
+        working-directory: ./portal
+        run: |
+          npm ci
+          npm test
+
+  prepare-build-artifacts:
+    runs-on: ubuntu-latest
+    needs: [lint, db-test, rest-test] # Depends on tests passing
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+      - name: Install uv and sql2pyapi
+        run: pip install uv git+https://github.com/harmti/sql2pyapi.git
+      - name: Generate DB API and build wheel
+        run: |
+          make generate-schema
+          make generate-funcs
+          make generate-dbapi
+          make build-db-api
+
+  system-test:
+    runs-on: ubuntu-latest
+    needs: [prepare-build-artifacts] # Depends on build artifacts being prepared
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.12'
+
+      - name: Install uv and sql2pyapi # sql2pyapi needed for make targets called by test-system
+        run: pip install uv git+https://github.com/harmti/sql2pyapi.git
+
+      - name: Cache uv dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/uv
+          key: ${{ runner.os }}-uv-systest-${{ hashFiles('**/pyproject.toml', '**/uv.lock', 'rest/pyproject.toml', 'packages/db_api/pyproject.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-uv-systest-
+
+      - name: Generate DB API and build wheel
+        run: |
+          make generate-schema
+          make generate-funcs
+          make generate-dbapi
+          make build-db-api
+      - name: Build Docker images for system tests
+        run: |
+          docker build -f ./rest/Dockerfile -t arqe-rest-prod:latest .
+
+      - name: Run System Tests
+        run: make test-system
+        env:
+          # CLERK_SECRET_KEY: ${{ secrets.CLERK_TEST_SECRET }} # Only if needed by make target itself
+          PYTHON_VERSION: '3.12' # Example, if makefile specifically needs it via env var

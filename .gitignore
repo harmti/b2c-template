@@ -1,0 +1,120 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+!portal/src/lib/
+lib64/
+parts/
+sdist/
+var/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# Installer logs
+debug.log
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Pyre type checker
+.pyre/
+
+# dotenv environment variables
+.env
+.env.*
+!.env.example
+!.env.test.example
+
+# VS Code
+.vscode/
+
+# macOS
+.DS_Store
+
+# PostgreSQL data
+*.pgdata
+
+# Misc
+*.log
+*.sqlite3
+
+# Ignore local dev files
+*.local
+
+# Ignore cursor
+.cursor/
+
+# Temp
+temp/
+
+# Generated
+generated/
+
+# Generated database files
+db/generated/
+packages/db_api/db_api/dbapi.py
+
+# Python build artifacts
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+venv/
+.env
+
+# Build directory
+build/
+dist/
+.last_build
+packages/db_api/.last_build
+rest/.image-timestamp
+portal/.setup-timestamp
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfvars.backup
+*.tfplan
+tfplan
+.terraformrc
+terraform.rc
+
+# Keep .terraform.lock.hcl for reproducible builds
+!.terraform.lock.hcl
+
+# Local Netlify folder
+.netlify

@@ -1,0 +1,26 @@
+FROM python:3.12-slim
+
+WORKDIR /app
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    libpq5 \
+    && rm -rf /var/lib/apt/lists/*
+
+RUN pip install --no-cache-dir uv
+
+# Root workspace config
+COPY pyproject.toml ./pyproject.toml
+# Rest app's config
+COPY rest/pyproject.toml ./rest/pyproject.toml
+# db_api package source and config
+COPY packages/db_api ./packages/db_api/
+# Rest app source code (needed for its own context by uvicorn later)
+COPY rest/app ./rest/app/
+
+# Install dependencies for the entire workspace
+# Running `uv sync` from the workspace root (/app) will resolve workspace members.
+RUN uv sync
+
+# The CMD should target the 'arqe-rest-api' package within the workspace.
+# 'app.main:app' will be resolved relative to the 'rest' directory (the root of the 'arqe-rest-api' package).
+CMD ["uv", "run", "--package", "arqe-rest-api", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--reload"]

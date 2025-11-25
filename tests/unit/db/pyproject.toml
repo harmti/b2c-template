@@ -1,0 +1,24 @@
+[project]
+name = "arqe-db-tests"
+version = "0.1.0"
+description = "Unit tests for the arqe database layer"
+# authors = [{ name = "Your Name", email = "you@example.com" }] # Optional: Add author info
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "pytest",
+    "psycopg[binary]", # Use psycopg v3 (binary recommended)
+    "docker", # For managing the test container
+    "pytest-asyncio", # For testing async code
+    "sqlparse>=0.5.3",
+]
+
+[tool.pytest.ini_options]
+pythonpath = [
+  ".",      # Add current directory (tests/unit/db) to allow finding conftest
+  "../../..", # Add project root (arqe) to allow finding packages.db_api etc.
+]
+testpaths = [
+    ".", # Search for tests starting from the current directory (tests/unit/db)
+]
+# Add other pytest configurations if needed, e.g.:
+# addopts = "-v"

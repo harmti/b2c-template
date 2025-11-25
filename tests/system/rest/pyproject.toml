@@ -1,0 +1,36 @@
+[project]
+name = "arqe-system-tests-rest"
+version = "0.1.0"
+description = "System tests for the Arqe REST API"
+requires-python = ">=3.12,<3.13" # Match your project's Python version
+
+dependencies = [
+    "arqe-rest-api",
+    "pytest>=7.0.0",
+    "pytest-asyncio>=0.20.0",
+    "httpx>=0.25.0",
+    "testcontainers~=4.0",
+    "psycopg-binary>=3.1.0", # For the shared DB fixture and any direct DB interactions
+    # Add any other specific dependencies for REST API tests here
+]
+
+[tool.uv.sources]
+# Specify that 'arqe-rest-api' should be sourced via a relative path
+arqe-rest-api = { path = "../../../rest" }
+
+[tool.pytest.ini_options]
+pythonpath = [
+  ".",
+  "../",
+  "../../../" # Add project root to pythonpath if needed for imports
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+[tool.setuptools.packages.find]
+include = []
+# Add other pytest configurations if necessary
+
+[tool.uv]
+# If you use 'uv' for environment management
+# You might specify channels or other uv-specific configurations here

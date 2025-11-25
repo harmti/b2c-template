@@ -1,0 +1,109 @@
+[project]
+name = "arqe"
+version = "0.1.0"
+description = "Main workspace for the Arqe project."
+# This root project might not have its own direct dependencies
+# if it's primarily for orchestrating the workspace.
+# Or, you could list shared development tools here.
+dependencies = [
+    "ruff==0.12.3", # Pin to specific version for consistency between Makefile and pre-commit
+    "pre-commit>=3.6.0", # For pre-commit hooks
+]
+requires-python = ">=3.12,<3.13" # Should match or be compatible with members
+
+[tool.uv.workspace]
+members = [
+    # "packages/db_api" # Points to the 'packages/db_api' directory
+]
+
+# Ruff configuration for the entire workspace
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.format]
+quote-style = "double"
+indent-style = "space"
+line-ending = "auto"
+docstring-code-format = true
+docstring-code-line-length = "dynamic"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "W", "PL", "ANN"]
+exclude = [
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    "*.pyc",
+    "portal/",  # Exclude portal as it has its own linting setup
+]
+
+ignore = [
+    # FastAPI specific ignores
+    "B008",  # Do not perform function call in argument defaults (common in FastAPI with Depends)
+    "B904",  # Within an `except` clause, raise exceptions with `raise ... from err`
+
+    # Type annotation ignores (to be addressed later)
+    "ANN001",  # Missing type annotation for function argument
+    "ANN201",  # Missing return type annotation for public function
+    "ANN206",  # Missing return type annotation for classmethod
+    "ANN401",  # Dynamically typed expressions (typing.Any) are disallowed
+
+    # Function argument count
+    "PLR0913",  # Too many arguments in function definition (> 5)
+
+    # Other issues that would require significant restructuring
+    "PLW0603",  # Using the global statement to update variable is discouraged
+    "E402",     # Module level import not at top of file
+    "B006",     # Do not use mutable data structures for argument defaults
+
+    # Formatter conflicts
+    "ISC001",   # Conflicts with formatter - single line implicit string concatenation
+]
+
+fixable = ["ALL"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app", "db_api"]
+section-order = ["future", "standard-library", "third-party", "first-party", "local-folder"]
+
+[tool.ruff.lint.flake8-annotations]
+allow-star-arg-any = true
+suppress-none-returning = true
+
+[tool.ruff.lint.mccabe]
+max-complexity = 12
+
+# Test-specific overrides
+[tool.ruff.lint.per-file-ignores]
+"tests/**/*.py" = [
+    "PLR0915",  # Too many statements - tests can be long
+    "PLR2004",  # Magic value used in comparison - common in tests (status codes, etc.)
+    "ANN202",   # Missing return type annotation for private function - not critical in tests
+    "PLR0912",  # Too many branches - test logic can be complex
+    "PLR0913",  # Too many arguments - test fixtures often need many params
+    "ANN001",   # Missing type annotation for function argument - less critical in tests
+    "ANN201",   # Missing return type annotation for public function - less critical in tests
+    "ANN002",   # Missing type annotation for *args - common in test fixtures
+    "ANN003",   # Missing type annotation for **kwargs - common in test fixtures
+    "B018",     # Found useless attribute access - sometimes needed in tests for setup
+    "PLC0415",  # Import should be at top-level - more relaxed for tests
+    "E712",     # Avoid equality comparisons to True/False - common in tests
+    "F841",     # Local variable assigned but never used - common in test scaffolding
+]
+
+# Optional: If you have global source overrides (e.g., a private index)
+# or want to pin a version of a transitive dependency across the workspace,
+# you can define [tool.uv.sources] here as well, though it's more common
+# for a member to define how it finds its *own* workspace dependencies.
+
+[tool.pytest.ini_options]
+# Configuration for pytest when running from project root
+pythonpath = ["."]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "session"
+markers = [
+    "unit: Unit tests (fast, mocked dependencies)",
+    "integration: Integration tests (database required)",
+    "slow: Slow tests",
+]

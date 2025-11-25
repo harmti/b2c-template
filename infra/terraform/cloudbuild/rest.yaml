@@ -1,0 +1,123 @@
+steps:
+  # Generate database API files using sql2pyapi from GitHub
+  - name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        # Install git (required for pip install from GitHub)
+        apt-get update && apt-get install -y --no-install-recommends git && rm -rf /var/lib/apt/lists/*
+
+        # Install sql2pyapi directly from GitHub
+        pip install --no-cache-dir git+https://github.com/harmti/sql2pyapi.git
+
+        # Follow the documented workflow from db/README.md
+        # 0. Lint database schema files for sql2pyapi compatibility
+        echo "Linting database schema files..."
+        python scripts/db_lint.py
+        if [ $? -ne 0 ]; then
+          echo "Database schema linting failed. Please fix the issues before building."
+          exit 1
+        fi
+        echo "Database schema linting passed."
+
+        # 1. Generate consolidated schema file
+        mkdir -p db/generated
+        cat $(find db/schema -name "*.sql" | sort) > db/generated/schema.sql
+        echo "Generated schema.sql with $(wc -l < db/generated/schema.sql) lines"
+
+        # 2. Generate consolidated functions file
+        cat $(find db/func -name "*.sql" | sort) > db/generated/funcs.sql
+        echo "Generated funcs.sql with $(wc -l < db/generated/funcs.sql) lines"
+
+        # 3. Generate the Python API using sql2pyapi
+        mkdir -p packages/db_api/db_api
+        sql2pyapi db/generated/funcs.sql packages/db_api/db_api/dbapi.py --schema-file db/generated/schema.sql
+        echo "Generated dbapi.py with $(wc -l < packages/db_api/db_api/dbapi.py) lines"
+    id: GenerateAPI
+  # Build the db_api wheel after generating the API
+  - name: python:3.12-slim
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        pip install --no-cache-dir uv==0.7.8
+        cd packages/db_api
+        uv build --out-dir dist
+    id: BuildWheel
+    waitFor: ['GenerateAPI']
+  - name: gcr.io/cloud-builders/docker
+    entrypoint: bash
+    args:
+      - -c
+      - |
+        BUILD_TIMESTAMP=$$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+        docker build --no-cache \
+          --build-arg "GIT_COMMIT_SHA=$COMMIT_SHA" \
+          --build-arg "GIT_BRANCH=${BRANCH_NAME}" \
+          --build-arg "BUILD_TIMESTAMP=$$BUILD_TIMESTAMP" \
+          -t "${_AR_HOSTNAME}/${PROJECT_ID}/${_AR_REPOSITORY}/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA" \
+          -f rest/Dockerfile .
+    id: Build
+    waitFor: ['BuildWheel']
+  - name: gcr.io/cloud-builders/docker
+    args:
+      - push
+      - >-
+        ${_AR_HOSTNAME}/${PROJECT_ID}/${_AR_REPOSITORY}/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA
+    id: Push
+    waitFor: ['Build']
+  - name: 'gcr.io/google.com/cloudsdktool/cloud-sdk:slim'
+    entrypoint: gcloud
+    args:
+      - run
+      - deploy
+      - '${_CLOUD_RUN_TARGET_SERVICE_NAME}'
+      - '--platform=managed'
+      - '--image=${_AR_HOSTNAME}/${PROJECT_ID}/${_AR_REPOSITORY}/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA'
+
+      # Direct VPC Access Configuration
+      - '--network=saas-template-vpc'
+      - '--subnet=saas-template-vpc'
+      - '--network-tags=saas-template-rest'
+      - '--vpc-egress=all-traffic'
+
+      # Environment and Security
+      - '--update-secrets=DATABASE_URL=${_ENV_SECRET_DATABASE_URL},CLERK_SECRET_KEY=${_ENV_SECRET_CLERK_KEY},CLERK_WEBHOOK_SIGNING_SECRET=${_ENV_SECRET_CLERK_WEBHOOK}'
+      - '--service-account=${_ENV_CLOUD_RUN_SERVICE_ACCOUNT}'
+      - >-
+        --labels=managed-by=gcp-cloud-build-deploy-cloud-run,commit-sha=$COMMIT_SHA,gcb-build-id=$BUILD_ID,gcb-trigger-id=$_TRIGGER_ID
+      - '--region=${_DEPLOY_REGION}'
+      - '--project=${PROJECT_ID}'
+      - '--quiet'
+    id: Deploy
+    waitFor: ['Push']
+images:
+  - >-
+    ${_AR_HOSTNAME}/${PROJECT_ID}/${_AR_REPOSITORY}/${_REPO_NAME}/${_SERVICE_NAME}:$COMMIT_SHA
+options:
+  substitutionOption: ALLOW_LOOSE
+  logging: CLOUD_LOGGING_ONLY
+substitutions:
+  _AR_HOSTNAME: europe-west1-docker.pkg.dev
+  _AR_REPOSITORY: cloud-run-source-deploy
+  _AR_PROJECT_ID: ethereal-anvil-459212-h3
+  _PLATFORM: managed
+  _SERVICE_NAME: saas-template-rest
+  _DEPLOY_REGION: europe-west1
+  _REPO_NAME: "your-repo"
+  # _COMMIT_SHA: "latest"  # Cloud Build provides COMMIT_SHA automatically
+
+  # Environment-specific values (will be provided by Terraform)
+  # _ENVIRONMENT: "staging"  # Provided by trigger
+  # _CLOUD_RUN_TARGET_SERVICE_NAME: # Provided by trigger
+  # _ENV_CLOUD_RUN_SERVICE_ACCOUNT: # Provided by trigger
+  # _ENV_SECRET_DATABASE_URL: # Provided by trigger
+
+  # Fixed configuration values (Clerk secrets - update these to match your secret names)
+  _ENV_SECRET_CLERK_KEY: "clerk-secret-key:latest"
+  _ENV_SECRET_CLERK_WEBHOOK: "clerk-webhook-secret:latest"
+tags:
+  - gcp-cloud-build-deploy-cloud-run
+  - gcp-cloud-build-deploy-cloud-run-managed
+  - saas-template-rest
